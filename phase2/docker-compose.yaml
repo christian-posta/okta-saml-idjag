@@ -1,0 +1,32 @@
+# Phase 2 — Keycloak as the ID-JAG resource authorization server.
+#
+# Keycloak 26.6 GA'd the "JWT Authorization Grant" (RFC 7523 jwt-bearer as an
+# authorization grant) — exactly the ID-JAG second leg. We enable the feature,
+# import a realm that trusts our local ID-JAG issuer, and expose it on :8080.
+#
+#   docker compose -f phase2/docker-compose.yaml up -d
+#
+# The realm's jwt-authorization-grant IdP fetches our JWKS from the host at
+# host.docker.internal:4141, so the Flask app must be running when Keycloak
+# validates an assertion.
+services:
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.6
+    container_name: idjag-keycloak
+    command:
+      - start-dev
+      - --import-realm
+      - --features=jwt-authorization-grant
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HEALTH_ENABLED: "true"
+      KC_LOG_LEVEL: info
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    extra_hosts:
+      # Lets the container reach the Flask app / JWKS on the host (Linux; Docker
+      # Desktop on macOS provides host.docker.internal automatically).
+      - "host.docker.internal:host-gateway"

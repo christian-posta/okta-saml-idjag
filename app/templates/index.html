@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Okta SAML → ID-JAG demo</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Okta SAML → ID-JAG demo</h1>
+    <p class="sub">Phase 1 — sign in with Okta via SAML, then exchange for an ID-JAG.</p>
+
+    {% if error %}
+    <div class="panel error">
+      <h2>Login error</h2>
+      <pre>{{ error }}</pre>
+    </div>
+    {% endif %}
+
+    <div class="panel">
+      <p>You are not signed in.</p>
+      <a class="btn" href="{{ url_for('login') }}">Login with Okta (SAML)</a>
+    </div>
+
+    <p class="foot">SP metadata: <a href="{{ url_for('metadata') }}">/saml/metadata</a></p>
+  </main>
+</body>
+</html>

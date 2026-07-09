@@ -1,0 +1,64 @@
+{
+  "realm": "idjag-resource",
+  "enabled": true,
+  "sslRequired": "NONE",
+  "displayName": "ID-JAG Resource AS",
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "registrationAllowed": false,
+
+  "identityProviders": [
+    {
+      "alias": "local-idjag",
+      "providerId": "jwt-authorization-grant",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "config": {
+        "issuer": "http://localhost:4141",
+        "jwksUrl": "http://host.docker.internal:4141/.well-known/jwks.json",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "jwtAuthorizationGrantEnabled": "true"
+      }
+    }
+  ],
+
+  "clients": [
+    {
+      "clientId": "idjag-demo-client",
+      "name": "ID-JAG demo requesting client",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "idjag-demo-secret",
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "implicitFlowEnabled": false,
+      "attributes": {
+        "oauth2.jwt.authorization.grant.enabled": "true",
+        "oauth2.jwt.authorization.grant.idp": "local-idjag"
+      },
+      "defaultClientScopes": ["profile", "email"]
+    }
+  ],
+
+  "users": [
+    {
+      "username": "idjag-demo-user",
+      "enabled": true,
+      "email": "idjag-demo-user@example.com",
+      "emailVerified": true,
+      "firstName": "ID-JAG",
+      "lastName": "Demo User",
+      "federatedIdentities": [
+        {
+          "identityProvider": "local-idjag",
+          "userId": "idjag-demo-user",
+          "userName": "idjag-demo-user"
+        }
+      ]
+    }
+  ]
+}

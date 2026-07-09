@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard — Okta SAML → ID-JAG demo</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <h1>Dashboard</h1>
+      <a class="btn ghost" href="{{ url_for('logout') }}">Log out</a>
+    </div>
+
+    <!-- Panel 1: SAML login result -->
+    <div class="panel">
+      <h2>1 · SAML login result</h2>
+      <table>
+        <tr><th>NameID</th><td>{{ identity.name_id }}</td></tr>
+        <tr><th>NameID format</th><td class="mono">{{ identity.name_id_format }}</td></tr>
+        <tr><th>IdP issuer</th><td class="mono">{{ identity.idp_issuer }}</td></tr>
+        <tr><th>SP entity ID</th><td class="mono">{{ identity.sp_entity_id }}</td></tr>
+        <tr><th>Raw assertion captured</th>
+            <td>{% if identity.assertion_xml %}✅ yes ({{ identity.assertion_xml|length }} chars){% else %}❌ no{% endif %}</td></tr>
+      </table>
+      {% if identity.attributes %}
+      <h3>Attributes</h3>
+      <pre>{{ identity.attributes | tojson(indent=2) }}</pre>
+      {% endif %}
+    </div>
+
+    <!-- The action -->
+    <div class="panel action">
+      <form method="post" action="{{ url_for('get_idjag') }}">
+        <button class="btn" type="submit">Get ID-JAG</button>
+      </form>
+      <span class="hint">Mode: <code>{{ cfg.XAA_MODE }}</code> · aud: <code>{{ cfg.RESOURCE_AS_ISSUER }}</code></span>
+    </div>
+
+    {% if trace %}
+    {% if trace.simulated %}
+    <div class="panel warn">
+      ⚠️ <strong>Simulated locally.</strong> This ID-JAG was minted and signed by a local
+      key (<code>XAA_MODE=local</code>), not by Okta — for building/testing Phase 2 while the
+      Okta XAA connection is finalized. The identity (<code>sub_id</code>) is real, from your SAML login.
+    </div>
+    {% endif %}
+    <!-- Panel 2: ID-JAG request -->
+    <div class="panel">
+      <h2>2 · ID-JAG {{ 'mint' if trace.simulated else 'request' }}</h2>
+      <p class="hint">endpoint <code>{{ trace.token_endpoint }}</code> · client auth
+        <code>{{ trace.client_auth }}</code> · mode <code>{{ trace.mode }}</code></p>
+      {% for leg in trace.legs %}
+      <h3>{{ leg.label }}</h3>
+      <table>
+        <tr><th>HTTP status</th><td>{{ leg.status | default('—') }}</td></tr>
+      </table>
+      <h4>request (form, secrets redacted)</h4>
+      <pre>{{ leg.request_form | tojson(indent=2) }}</pre>
+      <h4>response</h4>
+      <pre>{{ leg.response | tojson(indent=2) }}</pre>
+      {% endfor %}
+    </div>
+
+    <!-- Panel 3: ID-JAG result -->
+    <div class="panel">
+      <h2>3 · ID-JAG result</h2>
+      {% if trace.error %}
+        <div class="error"><pre>{{ trace.error }}</pre></div>
+      {% endif %}
+      {% if trace.decoded %}
+        <table>
+          <tr><th>typ = oauth-id-jag+jwt</th><td>{{ '✅' if trace.decoded.typ_ok else '❌' }}</td></tr>
+          <tr><th>aud matches resource issuer</th><td>{{ '✅' if trace.decoded.aud_ok else '❌' }}</td></tr>
+          <tr><th>has sub_id (saml-nameid)</th><td>{{ '✅' if trace.decoded.has_sub_id else '❌' }}</td></tr>
+        </table>
+        <h3>JWT header</h3>
+        <pre>{{ trace.decoded.header | tojson(indent=2) }}</pre>
+        <h3>JWT claims</h3>
+        <pre>{{ trace.decoded.claims | tojson(indent=2) }}</pre>
+      {% elif not trace.error %}
+        <p class="hint">No ID-JAG decoded.</p>
+      {% endif %}
+    </div>
+
+    {% if trace.id_jag %}
+    <!-- Phase 2 action -->
+    <div class="panel action">
+      <form method="post" action="{{ url_for('call_resource') }}">
+        <button class="btn" type="submit">Exchange at Keycloak → call resource</button>
+      </form>
+      <span class="hint">Keycloak <code>jwt-bearer</code> → <code>{{ cfg.RESOURCE_URL }}</code></span>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {% if resource %}
+    <!-- Panel 4: Keycloak exchange -->
+    <div class="panel">
+      <h2>4 · Keycloak exchange (RFC 7523 jwt-bearer)</h2>
+      {% if resource.error %}<div class="error"><pre>{{ resource.error }}</pre></div>{% endif %}
+      {% if resource.kc %}
+      <p class="hint">token endpoint <code>{{ resource.token_url }}</code> · client <code>{{ resource.client_id }}</code></p>
+      <h3>{{ resource.kc.label }}</h3>
+      <table><tr><th>HTTP status</th><td>{{ resource.kc.status | default('—') }}</td></tr></table>
+      <h4>request (form, assertion redacted)</h4>
+      <pre>{{ resource.kc.request_form | tojson(indent=2) }}</pre>
+      <h4>response</h4>
+      <pre>{{ resource.kc.response | tojson(indent=2) }}</pre>
+      {% if resource.kc.decoded %}
+      <h3>Keycloak access token (decoded)</h3>
+      <pre>{{ resource.kc.decoded | tojson(indent=2) }}</pre>
+      {% endif %}
+      {% endif %}
+    </div>
+
+    <!-- Panel 5: downstream resource -->
+    {% if resource.resource %}
+    <div class="panel">
+      <h2>5 · Resource call (MCP tool stand-in)</h2>
+      <h3>{{ resource.resource.label }}</h3>
+      <table>
+        <tr><th>request</th><td class="mono">{{ resource.resource.method }} {{ resource.resource.url }}</td></tr>
+        <tr><th>authorization</th><td class="mono">{{ resource.resource.authorization }}</td></tr>
+        <tr><th>HTTP status</th><td>{{ resource.resource.status | default('—') }}</td></tr>
+      </table>
+      {% if resource.resource.error %}<div class="error"><pre>{{ resource.resource.error }}</pre></div>{% endif %}
+      <h4>response body</h4>
+      <pre>{{ resource.resource.body | tojson(indent=2) }}</pre>
+    </div>
+    {% endif %}
+    {% endif %}
+
+    <p class="foot"><a href="{{ url_for('me') }}">/me</a> (debug identity JSON)</p>
+  </main>
+</body>
+</html>
