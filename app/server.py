@@ -84,7 +84,7 @@ def get_idjag():
 
 @app.post("/resource/call")
 def call_resource():
-    """Phase 2 button: exchange the ID-JAG at Keycloak, then call the resource."""
+    """Exchange the ID-JAG at Keycloak, then call the resource."""
     sid = _sid()
     trace = store.get_all(sid).get("idjag_trace") or {}
     id_jag = trace.get("id_jag")
@@ -113,7 +113,7 @@ def me():
 def jwks():
     """Public keys for verifying locally-minted ID-JAGs (XAA_MODE=local).
 
-    Phase 2's Keycloak fetches this to validate the JAG signature, exactly as it
+    Keycloak fetches this to validate the JAG signature, exactly as it
     would validate Okta's JWKS.
     """
     from . import localjag

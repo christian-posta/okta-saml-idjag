@@ -42,8 +42,8 @@
     {% if trace.simulated %}
     <div class="panel warn">
       ⚠️ <strong>Simulated locally.</strong> This ID-JAG was minted and signed by a local
-      key (<code>XAA_MODE=local</code>), not by Okta — for building/testing Phase 2 while the
-      Okta XAA connection is finalized. The identity (<code>sub_id</code>) is real, from your SAML login.
+      key (<code>XAA_MODE=local</code>), not by Okta — used while the Okta SAML-XAA connection
+      is being finalized. The identity (<code>sub_id</code>) is real, from your SAML login.
     </div>
     {% endif %}
     <!-- Panel 2: ID-JAG request -->
@@ -85,7 +85,7 @@
     </div>
 
     {% if trace.id_jag %}
-    <!-- Phase 2 action -->
+    <!-- Keycloak exchange + resource call -->
     <div class="panel action">
       <form method="post" action="{{ url_for('call_resource') }}">
         <button class="btn" type="submit">Exchange at Keycloak → call resource</button>

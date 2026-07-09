@@ -75,13 +75,13 @@ RESOURCE_AS_ISSUER = _get("RESOURCE_AS_ISSUER")
 
 # --- Local mint (XAA_MODE=local): simulate Okta issuing the ID-JAG ---
 # Used only when XAA_MODE == "local". Signs a spec-correct ID-JAG with a local
-# RSA key so we can build/test Phase 2 while the real Okta connection is sorted.
+# RSA key so the downstream flow works while the real Okta connection is sorted.
 LOCAL_ISSUER = _get("LOCAL_ISSUER") or BASE_URL          # `iss` of the minted JAG
 LOCAL_KID = _get("LOCAL_KID", "local-idjag-1")
 LOCAL_SIGNING_KEY_FILE = _get(
     "LOCAL_SIGNING_KEY_FILE", "./saml/local_idjag_private_key.pem"
 )
-# `client_id` claim — the client Keycloak will know in Phase 2.
+# `client_id` claim — the client Keycloak will know.
 LOCAL_CLIENT_ID = _get("LOCAL_CLIENT_ID") or OKTA_XAA_CLIENT_ID or "idjag-demo-client"
 # `sub` claim. Keycloak resolves the user by federated identity (idp, sub), so
 # for the demo this is a stable value matching the pre-provisioned KC user; the
@@ -89,7 +89,7 @@ LOCAL_CLIENT_ID = _get("LOCAL_CLIENT_ID") or OKTA_XAA_CLIENT_ID or "idjag-demo-c
 LOCAL_SUB = _get("LOCAL_SUB")
 ID_JAG_TTL = int(_get("ID_JAG_TTL", "300"))              # seconds
 
-# --- Phase 2: Keycloak resource AS + downstream resource ---
+# --- Keycloak resource AS + downstream resource ---
 KEYCLOAK_TOKEN_URL = _get("KEYCLOAK_TOKEN_URL") or (
     f"{RESOURCE_AS_ISSUER}/protocol/openid-connect/token" if RESOURCE_AS_ISSUER else ""
 )

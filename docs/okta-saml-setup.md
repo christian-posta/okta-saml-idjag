@@ -1,7 +1,7 @@
 # Okta setup: SAML app + Cross App Access (XAA) for the ID-JAG demo
 
-This walks through configuring your **free Okta Integrator org** so the Phase 1
-demo app (`http://localhost:4141`) can (a) sign a user in via SAML and (b) exchange
+This walks through configuring your **free Okta Integrator org** so the demo app
+(`http://localhost:4141`) can (a) sign a user in via SAML and (b) exchange
 that identity for an **ID-JAG** at Okta's org authorization server.
 
 > **Reality check (July 2026).** SAML + Cross App Access is **Early Access / closed
@@ -62,7 +62,7 @@ On the Integrator free plan you have up to ~10 active users; one is enough.
 
 ---
 
-## 2. Fill in `.env` and verify SAML login (Milestone 1)
+## 2. Fill in `.env` and verify SAML login
 
 Copy `.env.example` → `.env`, set the SAML values from Step 1, and a random
 `FLASK_SECRET_KEY`. Start the app and click **Login**. Success = you land on
@@ -83,7 +83,7 @@ Beta guide: <https://support.okta.com/help/s/article/claude-enterprise-managed-a
 2. Select the app → **Resource Server** tab.
 3. Check **Enable XAA**.
 4. **Issuer URL**: enter your resource authorization server's issuer. For this demo
-   that's your (future) Keycloak realm, e.g. `http://localhost:8080/realms/idjag-resource`
+   that's your Keycloak realm, e.g. `http://localhost:8080/realms/idjag-resource`
    — set the **same** value as `RESOURCE_AS_ISSUER` in `.env`.
    > ⚠️ This becomes the ID-JAG **`aud`** claim and **cannot be changed without
    > deleting and recreating the connection.** Set it deliberately.
@@ -112,7 +112,7 @@ use it here). Per Okta's own token-exchange guide.
    - **SAML 2.0 Assertion** — leg 1 turns the SAML assertion into a refresh token
      via the `saml2-bearer` grant.
    - **Token Exchange** — leg 2 exchanges the refresh token for the ID-JAG.
-   - (also **JWT Bearer** if you want to reuse this client in Phase 2.)
+   - (also **JWT Bearer** if you want to reuse this client.)
    → **Save**.
 3. **Client authentication** stays **Client secret** (default for API Services).
    This matches our `client_secret_basic` (Base64 `client_id:client_secret` in the
@@ -139,7 +139,7 @@ use it here). Per Okta's own token-exchange guide.
 
 ---
 
-## 5. Get the ID-JAG (Milestones 3–4)
+## 5. Get the ID-JAG
 
 Back on `/dashboard`, click **Get ID-JAG**. The app runs the configured exchange
 against `OKTA_TOKEN_ENDPOINT`:

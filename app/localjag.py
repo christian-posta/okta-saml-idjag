@@ -5,9 +5,9 @@ mints a spec-correct ID-JAG (draft-ietf-oauth-identity-assertion-authz-grant-04)
 signed by a locally-held RSA key. Everything except the signer is real — the
 `sub_id` is built from the actual SAML NameID captured at login.
 
-This unblocks Phase 2 (Keycloak validates the JAG via jwt-bearer): Keycloak
-fetches our public key from the JWKS endpoint (see server.py) and verifies the
-signature exactly as it would verify Okta's.
+Keycloak validates the JAG via jwt-bearer: it fetches our public key from the
+JWKS endpoint (see server.py) and verifies the signature exactly as it would
+verify Okta's.
 """
 import base64
 import time

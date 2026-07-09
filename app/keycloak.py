@@ -1,4 +1,4 @@
-"""Phase 2 — present the ID-JAG to Keycloak and call a downstream resource.
+"""Present the ID-JAG to Keycloak and call a downstream resource.
 
 Leg A: POST the ID-JAG to Keycloak's token endpoint using the RFC 7523
        JWT Authorization Grant (grant_type=...:jwt-bearer, assertion=<ID-JAG>).
