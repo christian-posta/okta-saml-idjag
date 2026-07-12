@@ -1,4 +1,26 @@
-# Okta SAML → ID-JAG: what we tried and ruled out
+# Okta SAML → ID-JAG: troubleshooting trail (RESOLVED)
+
+> ✅ **This is solved.** For the working setup, follow **[okta-setup.md](okta-setup.md)**.
+> This file records the dead ends and the exact errors that map to each root cause —
+> keep it as a troubleshooting companion, because Okta's own docs don't cover this yet.
+
+**What it turned out to be:** the requesting client must be an **Okta AI Agent**
+(authenticated with `private_key_jwt`), SSO-delegated to the SAML app, and connected
+to a **Resource app** whose Resource Server issuer is a **distinct, reachable AS**
+(a real Keycloak, not Okta's org AS). Miss any of those and you get the errors below.
+
+| Symptom | Root cause | Fix |
+|---|---|---|
+| `actor_token' is missing` | Client is a plain OIDC app (Web/API-Services) → Okta uses On-Behalf-Of, not the identity-assertion flow | Use an **AI Agent** + delegation + resource connection |
+| `invalid_client` (before the above) | Wrong client auth | Register the agent's **public key**; auth with `private_key_jwt` |
+| `invalid_target: valid audience of the authorization server` | `audience` = Okta's own org AS (any URL form) | `audience` = a **distinct resource AS issuer** (reachable Keycloak) |
+| `'resource' is invalid or not supported` | Sent a `resource` param | Omit `resource` |
+| `'assertion' is not a valid SAML 2.0 Assertion` | Tried the `saml2-bearer` grant (wrong mechanism) | Use `token-exchange` with `subject_token_type=saml2` |
+| `Identity Provider is not allowed for the client` (Keycloak) | Multi-IdP client attr used commas | Join allowed IdPs with **`##`** |
+
+---
+
+## Original goal + trail (for reference)
 
 Goal: get Okta to mint an **ID-JAG** for a SAML-authenticated user via the two-leg
 flow from `draft-ietf-oauth-identity-assertion-authz-grant-04` §4.5:
@@ -6,8 +28,8 @@ flow from `draft-ietf-oauth-identity-assertion-authz-grant-04` §4.5:
 1. **SAML assertion → refresh token** (RFC 8693 token-exchange)
 2. **refresh token → ID-JAG** (token-exchange, `requested_token_type=id-jag`)
 
-We are blocked on **leg 1**. Everything below is against a free **Integrator org**
-(`integrator-8312080`) with XAA enabled on the SAML app's Resource Server tab.
+The trail below documents the blockers on **leg 1** (then leg 2's audience), all
+against a free **Integrator org** (`integrator-8312080`).
 
 ## Setup in place
 - SAML SSO into a custom SAML app — **works** (real signed assertion validated).
