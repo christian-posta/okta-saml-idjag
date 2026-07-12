@@ -1,6 +1,6 @@
-# okta-saml-idjag
+# Okta + Keycloak IDJAG demo using SAML Login
 
-A **working, end-to-end** demo of the **MCP Enterprise Managed Auth** pattern using
+A **working, end-to-end** demo of cross-app access with Okta and Keycloak and
 **ID-JAG** ([draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)):
 a user signs in with **SAML (Okta)**, the app exchanges that identity for an
 **ID-JAG** via an Okta **AI Agent / Cross App Access**, redeems the ID-JAG at
