@@ -61,9 +61,11 @@ if not _token_endpoint or "your-org.okta.com" in _token_endpoint:
 OKTA_TOKEN_ENDPOINT = _token_endpoint
 XAA_MODE = _get("XAA_MODE", "two_leg")               # two_leg | saml_direct
 # How leg 1 turns the SAML assertion into a refresh token:
-#   saml2_bearer   -> grant_type=...:saml2-bearer, assertion=<SAML>  (Okta's documented path)
-#   token_exchange -> RFC 8693 token-exchange with a saml2 subject_token
-SAML_TO_REFRESH_GRANT = _get("SAML_TO_REFRESH_GRANT", "saml2_bearer")
+#   token_exchange -> RFC 8693 token-exchange, saml2 subject_token (the ID-JAG
+#                     draft's SAML flow, §4.5; needs the Token Exchange grant)
+#   saml2_bearer   -> grant_type=...:saml2-bearer (Okta's SEPARATE inbound-SAML
+#                     grant; not the ID-JAG path — kept only for comparison)
+SAML_TO_REFRESH_GRANT = _get("SAML_TO_REFRESH_GRANT", "token_exchange")
 XAA_CLIENT_AUTH = _get("XAA_CLIENT_AUTH", "client_secret_basic")
 OKTA_XAA_CLIENT_ID = _get("OKTA_XAA_CLIENT_ID")
 OKTA_XAA_CLIENT_SECRET = _get("OKTA_XAA_CLIENT_SECRET")

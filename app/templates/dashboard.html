@@ -35,7 +35,8 @@
       <form method="post" action="{{ url_for('get_idjag') }}">
         <button class="btn" type="submit">Get ID-JAG</button>
       </form>
-      <span class="hint">Mode: <code>{{ cfg.XAA_MODE }}</code> · aud: <code>{{ cfg.RESOURCE_AS_ISSUER }}</code></span>
+      <span class="hint">Mode: <code>{{ cfg.XAA_MODE }}</code> · aud: <code>{{ cfg.RESOURCE_AS_ISSUER }}</code>
+        · <a href="{{ url_for('probe') }}" target="_blank">probe leg-1 (debug)</a></span>
     </div>
 
     {% if trace %}
@@ -73,7 +74,8 @@
         <table>
           <tr><th>typ = oauth-id-jag+jwt</th><td>{{ '✅' if trace.decoded.typ_ok else '❌' }}</td></tr>
           <tr><th>aud matches resource issuer</th><td>{{ '✅' if trace.decoded.aud_ok else '❌' }}</td></tr>
-          <tr><th>has sub_id (saml-nameid)</th><td>{{ '✅' if trace.decoded.has_sub_id else '❌' }}</td></tr>
+          <tr><th>carries subject identity</th><td>{{ '✅' if trace.decoded.has_subject else '❌' }}</td></tr>
+          <tr><th>sub_id (saml-nameid)</th><td>{{ '✅ present' if trace.decoded.has_sub_id else '— (only for SAML resource apps; OIDC uses sub + email)' }}</td></tr>
         </table>
         <h3>JWT header</h3>
         <pre>{{ trace.decoded.header | tojson(indent=2) }}</pre>

@@ -22,6 +22,11 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HEALTH_ENABLED: "true"
       KC_LOG_LEVEL: info
+      # Advertise the ngrok issuer (https) so tokens/discovery use it and Okta
+      # can validate the resource AS via RFC 8414 metadata over the tunnel.
+      KC_HOSTNAME: https://ceposta-keycloak.ngrok.io
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
     ports:
       - "8080:8080"
     volumes:

@@ -92,6 +92,38 @@ def call_resource():
     return redirect(url_for("dashboard"))
 
 
+@app.get("/xaa/probe")
+def probe():
+    """Debug: try the leg-1 (SAML->refresh) permutations against Okta, return JSON."""
+    import json
+
+    identity = store.get_all(_sid()).get("identity")
+    if not identity:
+        return redirect(url_for("index"))
+    out = {
+        "meta": {
+            "token_endpoint": config.OKTA_TOKEN_ENDPOINT,
+            "client_id": config.OKTA_XAA_CLIENT_ID,
+            "client_auth": config.XAA_CLIENT_AUTH,
+            "nameid": identity.get("name_id"),
+            "note": "leg-1 (SAML assertion -> refresh/access token) permutations",
+        },
+        "results": xaa.probe_leg1(identity),
+    }
+    return Response(json.dumps(out, indent=2), mimetype="application/json")
+
+
+@app.get("/xaa/probe2")
+def probe2():
+    """Debug: from one login, try several leg-2 (refresh->id-jag) audience values."""
+    import json
+
+    identity = store.get_all(_sid()).get("identity")
+    if not identity:
+        return redirect(url_for("index"))
+    return Response(json.dumps(xaa.probe_leg2(identity), indent=2), mimetype="application/json")
+
+
 @app.get("/logout")
 def logout():
     store.clear(_sid())

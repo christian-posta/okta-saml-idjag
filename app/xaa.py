@@ -13,6 +13,7 @@ Two modes (config XAA_MODE):
 Everything is captured into a "trace" dict so the UI can show the exact wire
 call(s) and the decoded result. Secrets are redacted before they reach a template.
 """
+import base64
 import time
 import uuid
 
@@ -22,7 +23,7 @@ import requests
 from . import config, saml
 
 REDACTED = "«redacted»"
-_SENSITIVE = {"subject_token", "client_secret", "client_assertion", "assertion"}
+_SENSITIVE = {"subject_token", "client_secret", "client_assertion", "assertion", "actor_token"}
 
 
 def _redact(form: dict) -> dict:
@@ -41,6 +42,10 @@ def _client_auth(form: dict) -> tuple:
     Returns (auth, form) where `auth` is passed to requests (or None) and the
     form may be augmented with client_assertion fields.
     """
+    # Always send an explicit client_id. With private_key_jwt the client is
+    # otherwise only identified via the client_assertion; Okta needs the explicit
+    # client_id to resolve the requesting app (and route to the XAA flow).
+    form = {"client_id": config.OKTA_XAA_CLIENT_ID, **form}
     if config.XAA_CLIENT_AUTH == "private_key_jwt":
         now = int(time.time())
         claims = {
@@ -186,6 +191,148 @@ def _mint_local(identity: dict, trace: dict) -> dict:
     return trace
 
 
+def probe_leg1(identity: dict) -> list:
+    """Fire a matrix of SAML-assertion -> refresh-token variants at Okta.
+
+    A debug harness: from one SAML login, try each plausible leg-1 request and
+    record the exact (redacted) request + Okta's response, so we can rule
+    permutations in/out and report concrete errors back to Okta. Client auth
+    follows XAA_CLIENT_AUTH (private_key_jwt per the ID-JAG draft example).
+    """
+    assertion_xml = identity.get("assertion_xml") or ""
+    resp_b64 = identity.get("raw_saml_response_b64") or ""
+    a_b64url = base64.urlsafe_b64encode(assertion_xml.encode()).decode().rstrip("=")
+    a_b64 = base64.b64encode(assertion_xml.encode()).decode()
+    ep = config.OKTA_TOKEN_ENDPOINT
+    bootstrap = config.BOOTSTRAP_SCOPE
+
+    def fire(name, form):
+        auth, form = _client_auth(dict(form))     # respect XAA_CLIENT_AUTH
+        entry = {"name": name, "request_form": _redact(form)}
+        try:
+            r = requests.post(ep, data=form, auth=auth,
+                              headers={"Accept": "application/json"}, timeout=30)
+            entry["status"] = r.status_code
+            try:
+                body = r.json()
+            except ValueError:
+                body = {"raw": r.text[:500]}
+            entry["response"] = {
+                k: (f"{REDACTED} ({len(str(v))} chars)"
+                    if k in ("access_token", "refresh_token", "id_token") and v else v)
+                for k, v in body.items()
+            }
+        except Exception as e:  # noqa: BLE001
+            entry["error"] = f"{type(e).__name__}: {e}"
+        return entry
+
+    TE = config.GRANT_TOKEN_EXCHANGE
+    SB = config.GRANT_SAML2_BEARER
+    results = []
+
+    # --- saml2-bearer grant, three assertion encodings ---
+    results.append(fire("A: saml2-bearer, assertion=Assertion(b64url)",
+                        {"grant_type": SB, "assertion": a_b64url, "scope": bootstrap}))
+    results.append(fire("B: saml2-bearer, assertion=Assertion(std-b64)",
+                        {"grant_type": SB, "assertion": a_b64, "scope": bootstrap}))
+    results.append(fire("C: saml2-bearer, assertion=full SAMLResponse(b64)",
+                        {"grant_type": SB, "assertion": resp_b64, "scope": bootstrap}))
+
+    # --- RFC 8693 token-exchange, saml2 subject -> refresh_token ---
+    results.append(fire("D: token-exchange saml2->refresh_token",
+                        {"grant_type": TE, "requested_token_type": config.TT_REFRESH,
+                         "subject_token_type": config.TT_SAML2, "subject_token": a_b64url,
+                         "scope": bootstrap}))
+    results.append(fire("E: token-exchange saml2->refresh_token (std-b64 subject)",
+                        {"grant_type": TE, "requested_token_type": config.TT_REFRESH,
+                         "subject_token_type": config.TT_SAML2, "subject_token": a_b64,
+                         "scope": bootstrap}))
+    results.append(fire("F: token-exchange saml2->access_token",
+                        {"grant_type": TE,
+                         "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                         "subject_token_type": config.TT_SAML2, "subject_token": a_b64url,
+                         "scope": bootstrap}))
+
+    # --- token-exchange with actor_token (answer the earlier actor_token error) ---
+    actor = None
+    cc = fire("G0: client_credentials (to obtain actor_token)",
+              {"grant_type": "client_credentials", "scope": "openid"})
+    results.append(cc)
+    try:
+        cc_auth, cc_form = _client_auth({"grant_type": "client_credentials", "scope": "openid"})
+        actor = requests.post(ep, data=cc_form, auth=cc_auth, timeout=30).json().get("access_token")
+    except Exception:  # noqa: BLE001
+        actor = None
+    if actor:
+        results.append(fire("G: token-exchange saml2->refresh + actor_token",
+                            {"grant_type": TE, "requested_token_type": config.TT_REFRESH,
+                             "subject_token_type": config.TT_SAML2, "subject_token": a_b64url,
+                             "actor_token": actor,
+                             "actor_token_type": "urn:ietf:params:oauth:token-type:access_token",
+                             "scope": bootstrap}))
+    return results
+
+
+def probe_leg2(identity: dict) -> dict:
+    """Get one refresh token (leg 1), then try several `audience` values for the
+    refresh -> ID-JAG exchange (leg 2). Refresh tokens are reusable, so one login
+    lets us find which audience Okta accepts.
+    """
+    org = config.OKTA_ORG_URL.rstrip("/")
+    orn = "orn:okta:idp:00o10u3qttfhWUEry698:client-auth-settings:rsc154m1u7q2NTCSg698"
+    resource_url = f"{org}/oauth2/v1"          # the resource server's Resource URL
+    token_ep = f"{org}/oauth2/v1/token"        # the resource's configured token endpoint
+    # (label, audience, resource)  -- resource omitted when None
+    candidates = [
+        ("aud=token-ep, resource=/oauth2/v1", token_ep, resource_url),
+        ("aud=/oauth2/v1, resource=/oauth2/v1", resource_url, resource_url),
+        ("aud=bare-org, resource=/oauth2/v1", org, resource_url),
+        ("aud=token-ep, resource=orn", token_ep, orn),
+        ("aud=token-ep, no resource", token_ep, None),
+        ("aud=orn, resource=/oauth2/v1", orn, resource_url),
+        ("aud=/oauth2/v1, no resource", resource_url, None),
+    ]
+    out = {"leg1": None, "refresh_ok": False, "attempts": []}
+    try:
+        leg1, refresh = _leg_saml_to_refresh(saml.assertion_subject_token(identity))
+        out["leg1"] = leg1
+        out["refresh_ok"] = True
+    except XaaError as e:
+        out["leg1"] = e.leg
+        out["error"] = str(e)
+        return out
+
+    for name, aud, res in candidates:
+        form = {
+            "grant_type": config.GRANT_TOKEN_EXCHANGE,
+            "requested_token_type": config.TT_ID_JAG,
+            "subject_token_type": config.TT_REFRESH,
+            "subject_token": refresh,
+            "audience": aud,
+            "scope": config.REQUESTED_SCOPE,
+        }
+        if res:
+            form["resource"] = res
+        auth, form = _client_auth(form)
+        entry = {"candidate": name, "audience": aud, "resource": res}
+        try:
+            r = requests.post(config.OKTA_TOKEN_ENDPOINT, data=form, auth=auth,
+                              headers={"Accept": "application/json"}, timeout=30)
+            entry["status"] = r.status_code
+            try:
+                body = r.json()
+            except ValueError:
+                body = {"raw": r.text[:400]}
+            if body.get("access_token"):
+                body["access_token"] = f"{REDACTED} ({len(body['access_token'])} chars)"
+                entry["ID_JAG_MINTED"] = True
+            entry["response"] = body
+        except Exception as e:  # noqa: BLE001
+            entry["error"] = f"{type(e).__name__}: {e}"
+        out["attempts"].append(entry)
+    return out
+
+
 def decode_id_jag(token: str) -> dict:
     """Decode (WITHOUT signature verification, for display) the ID-JAG JWT."""
     header = jwt.get_unverified_header(token)
@@ -195,7 +342,10 @@ def decode_id_jag(token: str) -> dict:
         "claims": claims,
         "typ_ok": header.get("typ") == config.ID_JAG_TYP,
         "aud_ok": _aud_matches(claims.get("aud"), config.RESOURCE_AS_ISSUER),
+        # sub_id (saml-nameid) is emitted only for SAML resource apps; OIDC
+        # resource apps convey identity via sub + email instead.
         "has_sub_id": "sub_id" in claims,
+        "has_subject": bool(claims.get("sub_id") or claims.get("sub") or claims.get("email")),
     }
 
 

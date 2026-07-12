@@ -21,6 +21,20 @@
         "validateSignature": "true",
         "jwtAuthorizationGrantEnabled": "true"
       }
+    },
+    {
+      "alias": "okta-idjag",
+      "providerId": "jwt-authorization-grant",
+      "enabled": true,
+      "trustEmail": true,
+      "storeToken": false,
+      "config": {
+        "issuer": "https://integrator-8312080.okta.com",
+        "jwksUrl": "https://integrator-8312080.okta.com/oauth2/v1/keys",
+        "useJwksUrl": "true",
+        "validateSignature": "true",
+        "jwtAuthorizationGrantEnabled": "true"
+      }
     }
   ],
 
@@ -38,7 +52,7 @@
       "implicitFlowEnabled": false,
       "attributes": {
         "oauth2.jwt.authorization.grant.enabled": "true",
-        "oauth2.jwt.authorization.grant.idp": "local-idjag"
+        "oauth2.jwt.authorization.grant.idp": "local-idjag##okta-idjag"
       },
       "defaultClientScopes": ["profile", "email"]
     }
@@ -51,12 +65,27 @@
       "email": "idjag-demo-user@example.com",
       "emailVerified": true,
       "firstName": "ID-JAG",
-      "lastName": "Demo User",
+      "lastName": "Demo User (local mint)",
       "federatedIdentities": [
         {
           "identityProvider": "local-idjag",
           "userId": "idjag-demo-user",
           "userName": "idjag-demo-user"
+        }
+      ]
+    },
+    {
+      "username": "mcpuser",
+      "enabled": true,
+      "email": "mcpuser@example.org",
+      "emailVerified": true,
+      "firstName": "MCP",
+      "lastName": "User (real Okta)",
+      "federatedIdentities": [
+        {
+          "identityProvider": "okta-idjag",
+          "userId": "00u1504qv9fI0ne7m698",
+          "userName": "mcpuser"
         }
       ]
     }
