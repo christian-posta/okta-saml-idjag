@@ -133,6 +133,66 @@ Keycloak resolves the user by **federated identity `(idp alias, sub)`** and thro
 > non-interactive, so Keycloak's first-broker-login JIT flow does not run — the user
 > must already exist.
 
+### 3d. Make the issued token carry the resource `aud` and the ID-JAG scopes
+
+By default Keycloak mints its **own** token and does **not** copy the ID-JAG's `aud`
+or `scope` — the ID-JAG is the *authorization grant*, and Keycloak applies its own
+client-scope/mapper/policy to the output token. So out of the box the issued token has
+no resource `aud` and ignores the ID-JAG `scope`. Three pieces fix that (all in the
+realm import):
+
+**1. Register the resource scopes as client scopes** (unregistered scopes like
+`demo:read` are silently dropped), and assign them to the client:
+```jsonc
+"clientScopes": [
+  { "name": "demo:read",  "protocol": "openid-connect",
+    "attributes": { "include.in.token.scope": "true" } },
+  { "name": "demo:write", "protocol": "openid-connect",
+    "attributes": { "include.in.token.scope": "true" } }
+]
+// client: "defaultClientScopes": ["...", "demo:read", "demo:write"]
+```
+
+**2. Honor the ID-JAG's `scope`** with the `downscope-assertion-grant-enforcer` client
+policy — it reads the assertion's `scope` claim and restricts the issued token to it:
+```jsonc
+"clientProfiles": { "profiles": [
+  { "name": "idjag-downscope",
+    "executors": [ { "executor": "downscope-assertion-grant-enforcer", "configuration": {} } ] } ] },
+"clientPolicies": { "policies": [
+  { "name": "idjag-downscope-policy", "enabled": true,
+    "conditions": [ { "condition": "grant-type",
+      "configuration": { "grant_types": ["urn:ietf:params:oauth:grant-type:jwt-bearer"] } } ],
+    "profiles": ["idjag-downscope"] } ] }
+```
+Without it the assertion scope is ignored (the token gets the client's default scopes);
+with it, an ID-JAG granting only `demo:read` yields a token scoped to exactly `demo:read`.
+
+**3. Set the resource `aud`** with an audience mapper — but it **must live on a default,
+non-token-scope client scope**, *not* directly on the client. A client-level mapper does
+**not** fire in this restricted-scope token build; a default non-token scope stays active
+through downscoping, so its mapper runs:
+```jsonc
+"clientScopes": [
+  { "name": "resource-audience", "protocol": "openid-connect",
+    "attributes": { "include.in.token.scope": "false" },
+    "protocolMappers": [ { "name": "downstream-resource-audience",
+      "protocolMapper": "oidc-audience-mapper",
+      "config": { "included.custom.audience": "https://api.mcp.example/",
+                  "access.token.claim": "true" } } ] }
+]
+// client: add "resource-audience" to defaultClientScopes
+```
+Set `included.custom.audience` to whatever identifier your downstream resource validates.
+
+**Result** — the issued Keycloak access token now carries:
+```jsonc
+{ "aud": "https://api.mcp.example/", "scope": "demo:read demo:write", "azp": "idjag-demo-client", ... }
+```
+> Note: downscoping also strips scopes the ID-JAG didn't grant — including `profile`/
+> `email` — so the issued token is minimal (no `email`/`preferred_username` unless you
+> attach those claims to an always-active scope the same way as the audience).
+
 ---
 
 ## 4. Redeem the ID-JAG (RFC 7523 jwt-bearer)

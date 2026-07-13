@@ -38,6 +38,41 @@
     }
   ],
 
+  "clientScopes": [
+    {
+      "name": "demo:read",
+      "description": "Demo read scope",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "demo:write",
+      "description": "Demo write scope",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "true", "display.on.consent.screen": "false" }
+    },
+    {
+      "name": "resource-audience",
+      "description": "Adds the downstream resource audience (survives downscoping)",
+      "protocol": "openid-connect",
+      "attributes": { "include.in.token.scope": "false", "display.on.consent.screen": "false" },
+      "protocolMappers": [
+        {
+          "name": "downstream-resource-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.custom.audience": "https://api.mcp.example/",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+
   "clients": [
     {
       "clientId": "idjag-demo-client",
@@ -54,9 +89,37 @@
         "oauth2.jwt.authorization.grant.enabled": "true",
         "oauth2.jwt.authorization.grant.idp": "local-idjag##okta-idjag"
       },
-      "defaultClientScopes": ["profile", "email"]
+      "defaultClientScopes": ["profile", "email", "demo:read", "demo:write", "resource-audience"]
     }
   ],
+
+  "clientProfiles": {
+    "profiles": [
+      {
+        "name": "idjag-downscope",
+        "description": "Restrict the issued token to the scopes carried in the ID-JAG assertion",
+        "executors": [
+          { "executor": "downscope-assertion-grant-enforcer", "configuration": {} }
+        ]
+      }
+    ]
+  },
+  "clientPolicies": {
+    "policies": [
+      {
+        "name": "idjag-downscope-policy",
+        "description": "Apply the downscope enforcer to the JWT authorization grant",
+        "enabled": true,
+        "conditions": [
+          {
+            "condition": "grant-type",
+            "configuration": { "grant_types": ["urn:ietf:params:oauth:grant-type:jwt-bearer"] }
+          }
+        ],
+        "profiles": ["idjag-downscope"]
+      }
+    ]
+  },
 
   "users": [
     {
