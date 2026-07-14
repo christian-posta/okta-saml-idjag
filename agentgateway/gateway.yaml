@@ -1,0 +1,76 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+#
+# agentgateway in front of the protected resource, doing the WHOLE token dance
+# that app/xaa.py + app/keycloak.py do in Python:
+#
+#   client (Flask app) ──x-saml-assertion: <base64 assertion>──▶ agentgateway
+#     1. bootstrap  (RFC 8693)  SAML assertion → refresh token      @ Okta
+#     2. exchange   (RFC 8693)  refresh token  → ID-JAG             @ Okta
+#     3. jwt-bearer (RFC 7523)  ID-JAG         → access token       @ Keycloak
+#   agentgateway ──Authorization: Bearer <access token>──▶ resource
+#
+# Environment variables are derived from ../.env by run.sh — run it from the
+# demo repo root:   ./agentgateway/run.sh
+binds:
+- port: 3141
+  listeners:
+  - protocol: HTTP
+    routes:
+    - policies:
+        # TLS to the upstream resource (route backends take host:port, no scheme).
+        backendTLS: {}
+
+        backendAuth:
+          crossAppAccess:
+            # Legs 1+2: Okta org authorization server. The AI Agent client
+            # authenticates with private_key_jwt (public key registered on the
+            # agent's Credentials; kid must match).
+            identityProvider:
+              host: https://$OKTA_DOMAIN
+              tokenEndpointPath: /oauth2/v1/token
+              clientAuth:
+                clientId: $OKTA_XAA_CLIENT_ID
+                method: privateKeyJwt
+                signingKey:
+                  file: $OKTA_XAA_PRIVATE_KEY_FILE
+                alg: RS256
+                kid: $OKTA_XAA_KID
+                assertionAudience: https://$OKTA_DOMAIN/oauth2/v1/token
+
+            # Leg 3: Keycloak (resource AS, via ngrok). Redeems the ID-JAG with
+            # the jwt-bearer grant, client_secret_basic like app/keycloak.py.
+            resourceAuthorizationServer:
+              host: https://$KEYCLOAK_HOST
+              tokenEndpointPath: $KEYCLOAK_TOKEN_PATH
+              clientAuth:
+                clientId: $KEYCLOAK_CLIENT_ID
+                method: clientSecretBasic
+                clientSecret: $KEYCLOAK_CLIENT_SECRET
+
+            # The ID-JAG `aud`: the Keycloak realm issuer (never Okta's own AS).
+            audience: $RESOURCE_AS_ISSUER
+
+            # The SAML subject: the client sends the base64-encoded <Assertion>
+            # XML in this header; the gateway forwards it as-is (Okta validates).
+            subjectToken:
+              source:
+                header:
+                  name: x-saml-assertion
+              tokenType: urn:ietf:params:oauth:token-type:saml2
+
+            # Leg-1 scopes (BOOTSTRAP_SCOPE): offline_access yields the refresh token.
+            bootstrapScopes:
+            - openid
+            - offline_access
+            - email
+
+            # Scopes for the ID-JAG / access token (REQUESTED_SCOPE).
+            scopes:
+            - demo:read
+            - demo:write
+
+            # NOTE: no `resources` — Okta's XAA beta rejects a `resource` param.
+
+      backends:
+      # The downstream "MCP tool" stand-in (RESOURCE_URL's host).
+      - host: $RESOURCE_HOST:443

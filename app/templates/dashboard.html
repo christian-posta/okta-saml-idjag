@@ -39,6 +39,34 @@
         · <a href="{{ url_for('probe') }}" target="_blank">probe leg-1 (debug)</a></span>
     </div>
 
+    <!-- The gateway action: same outcome, but agentgateway does the exchanges -->
+    <div class="panel action">
+      <form method="post" action="{{ url_for('call_via_gateway') }}">
+        <button class="btn" type="submit">Call resource via agentgateway</button>
+      </form>
+      <span class="hint">one request with <code>x-saml-assertion</code> →
+        <code>{{ cfg.AGENTGATEWAY_URL }}</code> (gateway runs SAML→refresh→ID-JAG→token)
+        → <code>{{ cfg.RESOURCE_URL }}</code> · start it: <code>./agentgateway/run.sh</code></span>
+    </div>
+
+    {% if gateway %}
+    <!-- Panel G: through agentgateway -->
+    <div class="panel">
+      <h2>⇄ · Resource call via agentgateway</h2>
+      <p class="hint">{{ gateway.label }}</p>
+      <table>
+        <tr><th>request</th><td class="mono">GET {{ gateway.gateway_url }} + {{ gateway.assertion_header }}: &lt;base64 assertion&gt;</td></tr>
+        <tr><th>upstream resource</th><td class="mono">{{ gateway.resource_url }}</td></tr>
+        <tr><th>HTTP status</th><td>{{ gateway.status | default('—') }}</td></tr>
+      </table>
+      {% if gateway.error %}<div class="error"><pre>{{ gateway.error }}</pre></div>{% endif %}
+      {% if gateway.body is not none %}
+      <h4>response body</h4>
+      <pre>{{ gateway.body | tojson(indent=2) }}</pre>
+      {% endif %}
+    </div>
+    {% endif %}
+
     {% if trace %}
     {% if trace.simulated %}
     <div class="panel warn">

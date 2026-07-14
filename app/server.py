@@ -15,7 +15,7 @@ from flask import (
     url_for,
 )
 
-from . import config, keycloak, saml, store, xaa
+from . import config, gateway, keycloak, saml, store, xaa
 
 app = Flask(__name__)
 app.secret_key = config.FLASK_SECRET_KEY
@@ -66,6 +66,7 @@ def dashboard():
         identity=data["identity"],
         trace=data.get("idjag_trace"),
         resource=data.get("resource_trace"),
+        gateway=data.get("gateway_trace"),
         cfg=config,
     )
 
@@ -89,6 +90,17 @@ def call_resource():
     trace = store.get_all(sid).get("idjag_trace") or {}
     id_jag = trace.get("id_jag")
     store.put(sid, "resource_trace", keycloak.exchange_and_call(id_jag))
+    return redirect(url_for("dashboard"))
+
+
+@app.post("/gateway/call")
+def call_via_gateway():
+    """One request through agentgateway; IT runs the three exchanges, not this app."""
+    sid = _sid()
+    identity = store.get_all(sid).get("identity")
+    if not identity:
+        return redirect(url_for("index"))
+    store.put(sid, "gateway_trace", gateway.call_resource(identity))
     return redirect(url_for("dashboard"))
 
 

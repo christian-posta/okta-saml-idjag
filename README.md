@@ -75,6 +75,28 @@ Then: **Login** → **Get ID-JAG** → **Exchange at Keycloak → call resource*
   a quick, offline way to exercise the Keycloak→resource half. A JWKS is served at
   `/.well-known/jwks.json`; point Keycloak's `local-idjag` IdP at it.
 
+## agentgateway mode
+
+[agentgateway](https://github.com/agentgateway/agentgateway) can run this whole token dance
+*instead of the app*: its `backendAuth.crossAppAccess` policy accepts the base64 SAML
+assertion in a header and performs SAML→refresh-token→ID-JAG→access-token, then forwards
+to the resource with the Bearer token attached (and caches it).
+
+```bash
+# 1. Build the gateway (branch with SAML ID-JAG support)
+cd ~/rust/agentgateway-idjag && cargo build --release --bin agentgateway
+
+# 2. Start it (derives its config from this repo's .env)
+./agentgateway/run.sh
+
+# 3. In the dashboard, use "Call resource via agentgateway"
+#    — one request; no xaa.py/keycloak.py exchanges in the app.
+```
+
+The config lives in [`agentgateway/gateway.yaml`](agentgateway/gateway.yaml); the app-side
+client is [`app/gateway.py`](app/gateway.py) (~30 lines: send the assertion header, show the
+response).
+
 ## Documentation
 - **[docs/okta-setup.md](docs/okta-setup.md)** — Okta from scratch: SAML app, AI Agent
   (Credentials / Delegations / Resource connections), Resource app, and the exact

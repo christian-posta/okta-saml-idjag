@@ -99,6 +99,8 @@ KEYCLOAK_CLIENT_ID = _get("KEYCLOAK_CLIENT_ID") or LOCAL_CLIENT_ID
 KEYCLOAK_CLIENT_SECRET = _get("KEYCLOAK_CLIENT_SECRET")
 # Downstream "MCP tool" stand-in the access token is used against.
 RESOURCE_URL = _get("RESOURCE_URL", "https://httpbin.org/bearer")
+# agentgateway (alternative path: it runs the exchanges instead of this app).
+AGENTGATEWAY_URL = _get("AGENTGATEWAY_URL", "http://localhost:3141")
 GRANT_JWT_BEARER = "urn:ietf:params:oauth:grant-type:jwt-bearer"
 RESOURCE_INDICATOR = _get("RESOURCE_INDICATOR")
 REQUESTED_SCOPE = _get("REQUESTED_SCOPE", "demo:read demo:write")
