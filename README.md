@@ -29,6 +29,10 @@ Browser ─login─▶ Okta (SAML SSO) ─signed assertion─▶ Flask app
  protected resource (echo endpoint / MCP tool)
 ```
 
+## Demo video
+
+[![Watch the demo](https://img.youtube.com/vi/bwUbtXhUtDE/maxresdefault.jpg)](https://youtu.be/bwUbtXhUtDE)
+
 The dashboard shows every hop: SAML identity, the ID-JAG request + decoded token,
 the Keycloak exchange, and the resource response.
 
