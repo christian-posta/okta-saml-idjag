@@ -6,7 +6,7 @@ the base64-encoded SAML assertion in a header. The gateway's
 backendAuth.crossAppAccess policy performs SAML→refresh-token→ID-JAG→access
 token and forwards the request to the resource with the Bearer token attached.
 
-Start the gateway first:  ./agentgateway/run.sh
+Start the gateway first:  ./agentgateway/run-enterprise.sh
 """
 from urllib.parse import urlparse
 
@@ -51,5 +51,5 @@ def call_resource(identity: dict) -> dict:
                 "the resource was unreachable."
             )
     except Exception as e:  # noqa: BLE001 - surface anything to the UI panel
-        trace["error"] = f"{type(e).__name__}: {e} (is agentgateway running? ./agentgateway/run.sh)"
+        trace["error"] = f"{type(e).__name__}: {e} (is agentgateway running? ./agentgateway/run-enterprise.sh)"
     return trace

@@ -81,23 +81,23 @@ Then: **Login** → **Get ID-JAG** → **Exchange at Keycloak → call resource*
 
 ## agentgateway mode
 
-[agentgateway](https://github.com/agentgateway/agentgateway) can run this whole token dance
-*instead of the app*: its `backendAuth.crossAppAccess` policy accepts the base64 SAML
-assertion in a header and performs SAML→refresh-token→ID-JAG→access-token, then forwards
-to the resource with the Bearer token attached (and caches it).
+[agentgateway](https://github.com/agentgateway/agentgateway) Enterprise can run this whole
+token dance *instead of the app*: its `backendAuth.crossAppAccess` policy accepts the base64
+SAML assertion in a header and performs SAML→refresh-token→ID-JAG→access-token, then forwards
+to the resource with the Bearer token attached (and caches it). Proved out with **standalone
+agentgateway Enterprise** (a local binary + YAML config), not the Kubernetes/Helm deployment.
 
 ```bash
-# 1. Build the gateway (branch with SAML ID-JAG support)
-cd ~/rust/agentgateway-idjag && cargo build --release --bin agentgateway
+# 1. Start the gateway (derives its config from this repo's .env)
+./agentgateway/run-enterprise.sh
 
-# 2. Start it (derives its config from this repo's .env)
-./agentgateway/run.sh
-
-# 3. In the dashboard, use "Call resource via agentgateway"
+# 2. In the dashboard, use "Call resource via agentgateway"
 #    — one request; no xaa.py/keycloak.py exchanges in the app.
 ```
 
-The config lives in [`agentgateway/gateway.yaml`](agentgateway/gateway.yaml); the app-side
+Full walkthrough (build, config, smoke tests, troubleshooting):
+**[agentgateway/ENTERPRISE.md](agentgateway/ENTERPRISE.md)**. The config lives in
+[`agentgateway/gateway-enterprise.yaml`](agentgateway/gateway-enterprise.yaml); the app-side
 client is [`app/gateway.py`](app/gateway.py) (~30 lines: send the assertion header, show the
 response).
 

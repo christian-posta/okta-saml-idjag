@@ -1,0 +1,100 @@
+# yaml-language-server: $schema=https://agentgateway.dev/schema/config
+#
+# ENTERPRISE variant that dials Keycloak DIRECTLY on localhost for leg 3,
+# instead of looping back out through the ngrok tunnel.
+#
+# Why: on a high-latency / lossy link (satellite, airplane wifi), the ngrok
+# edge closes the gateway's FIRST TLS connection without a clean shutdown:
+#
+#   upstream call failed: SendRequest: connection error:
+#   peer closed connection without sending TLS close_notify
+#
+# That failure is specific to the ngrok edge and reproducible on every fresh
+# gateway process (a cold connection straight to Okta or to postman-echo.com
+# over the same link succeeds on the first try). Since leg 3 is just an HTTP
+# POST to Keycloak's token endpoint, there is no reason to route it through a
+# public tunnel when Keycloak is running on this same host.
+#
+# What stays the same: `audience` is still the ngrok issuer
+# ($RESOURCE_AS_ISSUER). That value is the ID-JAG's `aud` claim — the identity
+# of the resource authorization server — and is completely independent of the
+# network address the gateway dials. Keycloak still believes its issuer is the
+# ngrok URL (KC_HOSTNAME), and with KC_HOSTNAME_STRICT=false it happily serves
+# token requests arriving on localhost:8080.
+#
+# Keep ngrok running anyway: Okta references the resource AS issuer over the
+# tunnel, and it costs nothing to leave up.
+#
+#   client (Flask app) ──x-saml-assertion: <base64 assertion>──▶ agentgateway
+#     1. bootstrap  (RFC 8693)  SAML assertion → refresh token      @ Okta
+#     2. exchange   (RFC 8693)  refresh token  → ID-JAG             @ Okta
+#     3. jwt-bearer (RFC 7523)  ID-JAG         → access token       @ Keycloak (localhost)
+#   agentgateway ──Authorization: Bearer <access token>──▶ resource
+#
+# Run it with:
+#   GATEWAY_CONFIG=agentgateway/gateway-enterprise-localkc.yaml ./agentgateway/run-enterprise.sh
+binds:
+- port: 3141
+  listeners:
+  - protocol: HTTP
+    routes:
+    - policies:
+        # TLS to the upstream resource (route backends take host:port, no scheme).
+        backendTLS: {}
+
+        backendAuth:
+          crossAppAccess:
+            # Legs 1+2: Okta org authorization server. The AI Agent client
+            # authenticates with private_key_jwt (public key registered on the
+            # agent's Credentials; kid must match).
+            identityProvider:
+              host: https://$OKTA_DOMAIN
+              path: /oauth2/v1/token
+              clientAuth:
+                clientId: $OKTA_XAA_CLIENT_ID
+                method: privateKeyJwt
+                signingKey:
+                  file: $OKTA_XAA_PRIVATE_KEY_FILE
+                alg: RS256
+                kid: $OKTA_XAA_KID
+                assertionAudience: https://$OKTA_DOMAIN/oauth2/v1/token
+
+            # Leg 3: Keycloak on the LOCAL docker-published port — no scheme, so
+            # plain HTTP with no TLS and no tunnel. This is the only difference
+            # from gateway-enterprise.yaml.
+            resourceAuthorizationServer:
+              host: localhost:8080
+              path: $KEYCLOAK_TOKEN_PATH
+              clientAuth:
+                clientId: $KEYCLOAK_CLIENT_ID
+                method: clientSecretBasic
+                clientSecret: $KEYCLOAK_CLIENT_SECRET
+
+            # The ID-JAG `aud`: still the Keycloak realm issuer as Okta knows it
+            # (the ngrok URL). NOT the dial address above.
+            audience: $RESOURCE_AS_ISSUER
+
+            # The SAML subject: the client sends the base64-encoded <Assertion>
+            # XML in this header; the gateway forwards it as-is (Okta validates).
+            subjectToken:
+              source:
+                header:
+                  name: x-saml-assertion
+              tokenType: urn:ietf:params:oauth:token-type:saml2
+
+            # Leg-1 scopes (BOOTSTRAP_SCOPE): offline_access yields the refresh token.
+            bootstrapScopes:
+            - openid
+            - offline_access
+            - email
+
+            # Scopes for the ID-JAG / access token (REQUESTED_SCOPE).
+            scopes:
+            - demo:read
+            - demo:write
+
+            # NOTE: no `resources` — Okta's XAA beta rejects a `resource` param.
+
+      backends:
+      # The downstream "MCP tool" stand-in (RESOURCE_URL's host).
+      - host: $RESOURCE_HOST:443
